@@ -1,4 +1,4 @@
-
+import { isAdminAuthorized } from "@/lib/admin-auth";
 import { db } from "@/db";
 import { inquiries } from "@/db/schema";
 import { ensureDatabase } from "@/db/ensure";
@@ -28,7 +28,22 @@ const meatItemsList = menuItems.filter(
   (item) => isMeatItem(item)
 );
 
-export async function GET() {
+// Geschützter Abruf der Buchungsanfragen
+
+export async function GET(request: Request) {
+  if (!isAdminAuthorized(request)) {
+    return Response.json(
+      { error: "Zugriff verweigert" },
+      {
+        status: 401,
+        headers: {
+          "WWW-Authenticate": 'Basic realm="Balus Rodizio Admin", charset="UTF-8"',
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
+
   try {
     await ensureDatabase();
 
@@ -38,17 +53,31 @@ export async function GET() {
       .orderBy(desc(inquiries.createdAt))
       .limit(200);
 
-    return Response.json({ inquiries: rows });
+    return Response.json(
+      { inquiries: rows },
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      }
+    );
   } catch {
     return Response.json(
       {
         inquiries: [],
         error: "Datenbank nicht verfügbar",
       },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 }
+
+// Öffentliches Buchungsformular
 
 export async function POST(request: Request) {
   try {
@@ -246,7 +275,7 @@ export async function POST(request: Request) {
         travelFeeCents: inquiries.travelFeeCents,
       });
 
-    // NEU: E-Mail-Versand
+    // E-Mail-Versand
 
     let emailSent = false;
 
